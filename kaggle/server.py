@@ -228,6 +228,25 @@ def main():
     else:
         log("zrok environment present (environment.json exists)")
 
+    # 5b. v7 FIX (Probe 1 v6 bug): reserved name 'taskfox-probe1' kabhi
+    #    reserve hi nahi hua tha — share 3 dafa "name 'taskfox-probe1' not
+    #    found in namespace 'public'" par mara → FATAL. Share se pehle
+    #    naam reserve karo (ModelScope flow jaisa).
+    #    NOTE: `create name` ka -n flag namespace token hai (default
+    #    "public") — naam positional argument hai, "public:<name>" NAHI.
+    #    Naam pehle se maujood ho to "already exists" theek hai — aage barho.
+    #    Kisi aur wajah se fail ho to FATAL (bina naam ke share pakka fail hoga).
+    r = sh([zrok, "create", "name", "-n", "public", ZROK_NAME],
+           capture_output=True, text=True)
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode == 0:
+        log(f"reserved zrok name public:{ZROK_NAME}")
+    elif "already exists" in out.lower() or "already in use" in out.lower():
+        log(f"zrok name public:{ZROK_NAME} already exists — continuing")
+    else:
+        log(f"FATAL: zrok create name failed (code {r.returncode}): {out.strip()[:500]}")
+        sys.exit(1)
+
     # 6. zrok share — supervised loop (share mare to dobara chalao; server ko haath na lagao)
     #    v5 FIX: agar share lagatar 3 dafa foran (60s se kam) mare, to ye config
     #    error hai (environment nahi) — infinite loop mat karo, FATAL exit karo
