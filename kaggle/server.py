@@ -196,12 +196,25 @@ def main():
     zrok_home = os.path.expanduser("~/.zrok2")
     dataset_home = os.path.join(DATASET_DIR, "zrok2-home")
     env_file = os.path.join(zrok_home, "environment.json")
+    # v6 FIX (unpushed): dataset v3 mein zrok2-home/ folder NAHI hai —
+    # environment files dataset ROOT par hain (environment.json,
+    # identities/, metadata.json). Is liye v5 ka restore skip ho gaya aur
+    # kernel FATAL exit par ERROR hua. Dono layout support karo: pehle
+    # zrok2-home/ subfolder, warna dataset root (sirf zrok files copy karo).
     if os.path.isdir(dataset_home):
         sh(["mkdir", "-p", zrok_home])
         sh(["cp", "-r", dataset_home + "/.", zrok_home + "/"])
-        log("restored zrok environment from dataset")
+        log("restored zrok environment from dataset (zrok2-home/ subfolder)")
+    elif os.path.exists(os.path.join(DATASET_DIR, "environment.json")):
+        sh(["mkdir", "-p", zrok_home])
+        sh(["cp", os.path.join(DATASET_DIR, "environment.json"), zrok_home + "/"])
+        if os.path.exists(os.path.join(DATASET_DIR, "metadata.json")):
+            sh(["cp", os.path.join(DATASET_DIR, "metadata.json"), zrok_home + "/"])
+        if os.path.isdir(os.path.join(DATASET_DIR, "identities")):
+            sh(["cp", "-r", os.path.join(DATASET_DIR, "identities"), zrok_home + "/"])
+        log("restored zrok environment from dataset (dataset root layout)")
     else:
-        log(f"dataset zrok2-home NOT found at {dataset_home} — will try token enable")
+        log(f"dataset zrok environment NOT found (no zrok2-home/, no environment.json in {DATASET_DIR}) — will try token enable")
     if not os.path.exists(env_file):
         token = get_secret("ZROK_ENABLE_TOKEN") or secrets.get("ZROK_ENABLE_TOKEN")
         if not token:
