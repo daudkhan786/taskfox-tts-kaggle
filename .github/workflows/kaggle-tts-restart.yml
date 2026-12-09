@@ -1,0 +1,75 @@
+# .github/workflows/kaggle-tts-restart.yml
+name: kaggle-tts-restart
+
+# PROBE 1 version — TEST name taskfox-probe1 hai.
+# Production mein badlo: taskfox-probe1 -> taskfox-voice (zrok),
+# taskfoxpk/taskfox-probe1 -> taskfoxpk/taskfox-tts-server (kernel).
+# CORRECTION (Probe 1): report mein KAGGLE_API_TOKEN (KGAT_ token) env var
+# likha tha — Kaggle CLI us se authenticate NAHI hota. CLI ko kaggle.json
+# chahiye (username + key), is liye neeche KAGGLE_USERNAME + KAGGLE_KEY
+# secrets se kaggle.json likha jata hai.
+
+on:
+  # Schedule ON 9 Dec 2026 — jan ki ijazat se (Probe 1 pass ho gaya tha, v7 live verified).
+  schedule:
+    - cron: '23 */2 * * *'   # har 2 ghante, minute 23 (UTC)
+  workflow_dispatch:   # manual start button (probe + emergency restart)
+
+concurrency:
+  group: kaggle-tts-restart
+  cancel-in-progress: false
+
+jobs:
+  restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Kaggle CLI
+        run: pip install -q kaggle
+
+      - name: Set up Kaggle credentials
+        run: |
+          mkdir -p ~/.kaggle
+          printf '{"username":"%s","key":"%s"}' "${{ secrets.KAGGLE_USERNAME }}" "${{ secrets.KAGGLE_KEY }}" > ~/.kaggle/kaggle.json
+          chmod 600 ~/.kaggle/kaggle.json
+
+      - name: Check kernel status
+        id: status
+        run: |
+          STATUS="$(kaggle kernels status taskfoxpk/taskfox-probe1 2>&1 || true)"
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "$STATUS"
+
+      - name: Push kernel (only if not already running)
+        # RUNNING ya QUEUED ho to skip — dobara push purana run cancel kar dega.
+        # Pehli dafa (kernel maujood nahi) status error dega -> push chalega.
+        if: ${{ !contains(steps.status.outputs.status, 'RUNNING') && !contains(steps.status.outputs.status, 'QUEUED') }}
+        run: kaggle kernels push -p kaggle -t 39600
+        # -t 39600 = 11 ghante max run time (12h hard cap se pehle khud khatam ho).
+
+      - name: Wait for the Kaggle zrok link to answer
+        # URL pehle se maloom hai (reserved name) — verify karo ke wo zinda hai.
+        # Fresh push par cold start ~10-20 min (model + voices download); pehle se
+        # RUNNING kernel par ye foran pass hona chahiye.
+        run: |
+          for i in $(seq 1 30); do
+            BODY="$(curl -fsS -m 10 -H 'skip_zrok_interstitial: true' \
+                https://taskfox-probe1.shares.zrok.io/health || true)"
+            # NOTE: /health "status":"ok" hamesha deta hai, model fail ho to bhi —
+            # is liye model_loaded:true bhi lazmi hai (warna false-pass hoga).
+            if echo "$BODY" | grep -q '"status":"ok"' && echo "$BODY" | grep -q '"model_loaded":true'; then
+              echo "Kaggle TTS link is live (model loaded)"
+              exit 0
+            fi
+            echo "not up yet (try $i/30), waiting 60s..."
+            sleep 60
+          done
+          echo "Kaggle TTS link did not come up within 30 minutes" >&2
+          exit 1
