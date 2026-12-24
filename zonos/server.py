@@ -196,8 +196,8 @@ def main():
             else:
                 quick_fails += 1
             log(f"zrok share exited (code {p.returncode}, alive {alive:.0f}s), restarting in 10s ...")
-            if quick_fails >= 3:
-                log("FATAL: zrok share died 3x quickly — config error, exiting")
+            if quick_fails >= 100:
+                log("FATAL: zrok share died 100x quickly — config error, exiting")
                 os._exit(1)
             time.sleep(10)
     threading.Thread(target=share_loop, daemon=True).start()
