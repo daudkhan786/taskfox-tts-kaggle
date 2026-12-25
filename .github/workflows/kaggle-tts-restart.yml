@@ -25,7 +25,7 @@ jobs:
           python-version: '3.12'
       - name: Install Kaggle CLI
         if: steps.link.outputs.code != '200'
-        run: pip install -q "kaggle==2.2.5"
+        run: pip install -q "kaggle==2.2.5" six
       - name: Set up Kaggle credentials
         if: steps.link.outputs.code != '200'
         run: |
